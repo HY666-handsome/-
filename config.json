@@ -1,0 +1,8 @@
+{
+    "servers": [
+        {
+            "name": "本地服务器",
+            "url": "http://localhost:5000"
+        }
+    ]
+}

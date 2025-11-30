@@ -1,0 +1,1409 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>带派智能聊天室 - 聊天</title>
+    <script src="https://cdn.socket.io/4.0.0/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background-color: #f5f5f5;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .chat-container {
+            display: flex;
+            height: 100vh;
+            background-color: white;
+        }
+        
+        /* 侧边栏 */
+        .sidebar {
+            width: 280px;
+            background-color: #2c3e50;
+            color: white;
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid #34495e;
+            box-shadow: 2px 0 8px rgba(0, 0, 0, 0.1);
+        }
+        
+        /* 通知系统样式 */
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 15px 20px;
+            border-radius: 4px;
+            color: white;
+            z-index: 1000;
+            opacity: 0;
+            transform: translateX(100%);
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            max-width: 400px;
+        }
+        
+        .notification.show {
+            opacity: 1;
+            transform: translateX(0);
+        }
+        
+        .notification.success {
+            background-color: #2ecc71;
+        }
+        
+        .notification.error {
+            background-color: #e74c3c;
+        }
+        
+        .notification.warning {
+            background-color: #f39c12;
+        }
+        
+        .notification.info {
+            background-color: #3498db;
+        }
+        
+        /* 错误消息样式 */
+        .message.error {
+            background-color: #fadbd8;
+            border-left: 4px solid #e74c3c;
+        }
+        
+        .message.error .message-content {
+            color: #c0392b;
+        }
+        
+        .sidebar-header {
+            padding: 20px;
+            border-bottom: 1px solid #34495e;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .sidebar-header h2 {
+            font-size: 18px;
+            font-weight: 600;
+        }
+        
+        .btn-exit {
+            background-color: #e74c3c;
+            color: white;
+            border: none;
+            padding: 6px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+            transition: background-color 0.3s;
+        }
+        
+        .btn-exit:hover {
+            background-color: #c0392b;
+        }
+        
+        .user-info {
+            padding: 15px 20px;
+            border-bottom: 1px solid #34495e;
+            background-color: #34495e;
+        }
+        
+        .user-info .username {
+            font-weight: 600;
+            margin-bottom: 5px;
+        }
+        
+        .user-info .status {
+            font-size: 12px;
+            color: #2ecc71;
+            display: flex;
+            align-items: center;
+        }
+        
+        .user-info .status::before {
+            content: '';
+            width: 8px;
+            height: 8px;
+            background-color: #2ecc71;
+            border-radius: 50%;
+            margin-right: 6px;
+        }
+        
+        .search-bar {
+            padding: 15px;
+            border-bottom: 1px solid #34495e;
+        }
+        
+        .search-bar input {
+            width: 100%;
+            padding: 8px 12px;
+            border: none;
+            border-radius: 20px;
+            background-color: #34495e;
+            color: white;
+            font-size: 14px;
+        }
+        
+        .search-bar input::placeholder {
+            color: #bdc3c7;
+        }
+        
+        .user-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px 0;
+        }
+        
+        .user-item {
+            padding: 12px 20px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            transition: all 0.2s ease;
+            border-left: 3px solid transparent;
+        }
+        
+        .user-item:hover {
+            background-color: #34495e;
+            border-left-color: #3498db;
+            transform: translateX(2px);
+        }
+        
+        .user-item.active {
+            background-color: #3498db;
+            border-left-color: #2980b9;
+        }
+        
+        .user-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background-color: #3498db;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            margin-right: 12px;
+            color: white;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+            transition: all 0.2s ease;
+        }
+        
+        .user-item:hover .user-avatar {
+            transform: scale(1.05);
+        }
+        
+        .user-details {
+            flex: 1;
+            min-width: 0;
+        }
+        
+        .user-name {
+            font-weight: 600;
+            margin-bottom: 2px;
+            font-size: 14px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        
+        .user-status {
+            font-size: 12px;
+            color: #95a5a6;
+            display: flex;
+            align-items: center;
+        }
+        
+        /* 在线用户统计 */
+        .online-count {
+            padding: 8px 20px;
+            font-size: 12px;
+            color: #95a5a6;
+            border-bottom: 1px solid #34495e;
+            background-color: #2c3e50;
+        }
+        
+        /* 聊天区域 */
+        .chat-main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .chat-header {
+            padding: 20px;
+            background-color: #ecf0f1;
+            border-bottom: 1px solid #bdc3c7;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        
+        .chat-title {
+            font-size: 18px;
+            font-weight: 600;
+            color: #2c3e50;
+        }
+        
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        
+        .online-status {
+            background-color: #d5e0e6;
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-size: 14px;
+            color: #2c3e50;
+        }
+        
+        .btn-exit {
+            background-color: #e74c3c;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background-color 0.2s;
+        }
+        
+        .btn-exit:hover {
+            background-color: #c0392b;
+        }
+        
+        .chat-messages {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            background-color: #f8f9fa;
+            background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg width="100" height="100" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"%3E%3Cpath d="M11 18c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7zm48 25c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7zm-43-7c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zm63 31c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zM34 90c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zm56-76c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zM12 86c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm28-65c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm23-11c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm-6 60c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm29 22c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zM32 63c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm57-13c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm-9-21c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2zM60 91c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2zM35 41c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2zM12 60c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2z" fill="%23e9ecef" fill-opacity="0.4" fill-rule="evenodd"/%3E%3C/svg%3E');
+        }
+        
+        .message {
+            margin-bottom: 15px;
+            max-width: 70%;
+            transition: transform 0.2s ease;
+        }
+        
+        .message:hover {
+            transform: scale(1.01);
+        }
+        
+        .message.system {
+            max-width: 100%;
+            text-align: center;
+            margin-bottom: 15px;
+        }
+        
+        .message.system .message-content {
+            background-color: #e3f2fd;
+            color: #1976d2;
+            display: inline-block;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 13px;
+            font-weight: 500;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+        
+        .message.own {
+            margin-left: auto;
+        }
+        
+        .message.other {
+            margin-right: auto;
+        }
+        
+        .message-header {
+            display: flex;
+            align-items: center;
+            margin-bottom: 6px;
+            font-size: 13px;
+        }
+        
+        .message-header .message-username {
+            font-weight: 600;
+            color: #2c3e50;
+            margin-right: 8px;
+        }
+        
+        .message-header .message-time {
+            font-size: 11px;
+            color: #95a5a6;
+        }
+        
+        .message.own .message-header .message-time {
+            color: rgba(255, 255, 255, 0.7);
+        }
+        
+        /* 川小农特殊消息样式 */
+        .message.chuan-nong {
+            background-color: #f0f7ff;
+            border: 1px solid #d0e3ff;
+            border-radius: 12px;
+            margin: 10px 0;
+            padding: 12px;
+            position: relative;
+            transition: all 0.2s ease;
+        }
+        
+        .message.chuan-nong:hover {
+            background-color: #e6f0ff;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(0, 123, 255, 0.1);
+        }
+        
+        .message.chuan-nong .message-header .message-username {
+            color: #2c5aa0;
+            font-weight: 700;
+            font-size: 16px;
+            display: flex;
+            align-items: center;
+        }
+        
+        .message.chuan-nong .message-header .message-username::before {
+            content: '🤖';
+            margin-right: 5px;
+            font-size: 18px;
+        }
+        
+        .message.chuan-nong .message-content {
+            display: flex;
+            align-items: flex-start;
+            margin-top: 8px;
+            padding: 10px;
+            background: linear-gradient(135deg, #ffffff, #f8faff);
+            border-radius: 8px;
+            border-left: 3px solid #3498db;
+        }
+        
+        .chuan-nong-avatar {
+            font-size: 24px;
+            margin-right: 12px;
+            animation: pulse 2s infinite;
+        }
+        
+        .chuan-nong-content {
+            flex: 1;
+            line-height: 1.6;
+            color: #333;
+            font-family: 'Microsoft YaHei', sans-serif;
+        }
+        
+        @keyframes pulse {
+            0% {
+                transform: scale(1);
+            }
+            50% {
+                transform: scale(1.05);
+            }
+            100% {
+                transform: scale(1);
+            }
+        }
+        
+        /* 川小农消息中的代码块样式 */
+        .chuan-nong-content code {
+            background-color: #f1f1f1;
+            padding: 2px 4px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9em;
+        }
+        
+        .chuan-nong-content pre {
+            background-color: #f5f5f5;
+            padding: 10px;
+            border-radius: 6px;
+            overflow-x: auto;
+            margin: 10px 0;
+        }
+        
+        .chuan-nong-content pre code {
+            background: none;
+            padding: 0;
+        }
+        
+        .message-content {
+            background-color: white;
+            padding: 12px 16px;
+            border-radius: 18px;
+            border-bottom-left-radius: 4px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+            word-wrap: break-word;
+            line-height: 1.5;
+            position: relative;
+            transition: all 0.2s ease;
+        }
+        
+        .message-content:hover {
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.12);
+        }
+        
+        .message.own .message-content {
+            background-color: #3498db;
+            color: white;
+            border-bottom-right-radius: 4px;
+            border-bottom-left-radius: 18px;
+        }
+        
+        /* 特殊标记消息样式 */
+        .message.bot {
+            max-width: 80%;
+        }
+        
+        .message.bot .message-content {
+            background-color: #f39c12;
+            color: white;
+            border-bottom-left-radius: 4px;
+        }
+        
+        .message.bot.own .message-content {
+            background-color: #f39c12;
+            border-bottom-right-radius: 4px;
+            border-bottom-left-radius: 18px;
+        }
+        
+        /* 消息状态指示器 */
+        .message-status {
+            font-size: 11px;
+            color: #95a5a6;
+            margin-left: 8px;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+        }
+        
+        .message.own:hover .message-status {
+            opacity: 1;
+        }
+        
+        .message-content .mention {
+            background-color: #ffeb3b;
+            color: #2c3e50;
+            padding: 0 4px;
+            border-radius: 4px;
+            font-weight: 600;
+        }
+        
+        .message.own .message-content .mention {
+            background-color: rgba(255, 255, 255, 0.3);
+            color: white;
+        }
+        
+        /* 输入区域 */
+        .chat-input {
+            padding: 15px 20px;
+            background-color: white;
+            border-top: 1px solid #e0e0e0;
+            display: flex;
+            align-items: flex-end;
+            box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.05);
+        }
+        
+        .input-container {
+            flex: 1;
+            position: relative;
+            margin-right: 12px;
+        }
+        
+        .input-wrapper {
+            border: 2px solid #e1e5e9;
+            border-radius: 28px;
+            padding: 0 16px;
+            background-color: white;
+            display: flex;
+            align-items: center;
+            transition: all 0.2s ease;
+        }
+        
+        .input-wrapper:focus-within {
+            border-color: #3498db;
+            box-shadow: 0 0 0 4px rgba(52, 152, 219, 0.1);
+        }
+        
+        #message-input {
+            flex: 1;
+            border: none;
+            padding: 12px 0;
+            font-size: 16px;
+            resize: none;
+            max-height: 120px;
+            overflow-y: auto;
+            outline: none;
+            transition: all 0.2s ease;
+            font-family: inherit;
+        }
+        
+        /* @用户提示 */
+        .mention-suggestions {
+            position: absolute;
+            bottom: 100%;
+            left: 16px;
+            right: 16px;
+            background-color: white;
+            border: 1px solid #e1e5e9;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            max-height: 150px;
+            overflow-y: auto;
+            z-index: 10;
+            display: none;
+        }
+        
+        .mention-suggestions.show {
+            display: block;
+        }
+        
+        .mention-item {
+            padding: 8px 12px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        
+        .mention-item:hover,
+        .mention-item.selected {
+            background-color: #f0f0f0;
+        }
+        
+        .emoji-btn {
+            background: none;
+            border: none;
+            font-size: 20px;
+            cursor: pointer;
+            padding: 8px;
+            margin-right: 8px;
+            border-radius: 50%;
+            transition: all 0.2s ease;
+            color: #7f8c8d;
+        }
+        
+        .emoji-btn:hover {
+            background-color: #3498db;
+            color: white;
+            transform: scale(1.1);
+        }
+
+        .emoji-btn:active {
+            transform: scale(0.95);
+        }
+        
+        .action-button {
+            width: 32px;
+            height: 32px;
+            border: none;
+            background-color: #f5f5f5;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+            color: #7f8c8d;
+            font-size: 16px;
+            position: relative;
+        }
+        
+        .action-button .tooltip {
+            position: absolute;
+            bottom: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: #2c3e50;
+            color: white;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            white-space: nowrap;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.2s;
+            margin-bottom: 5px;
+        }
+        
+        .action-button:hover .tooltip {
+            opacity: 1;
+            visibility: visible;
+        }
+        
+        .action-button:hover {
+            background-color: #e74c3c;
+            color: white;
+        }
+        
+        .btn-send {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 28px;
+            margin-left: 10px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 600;
+            transition: all 0.2s ease;
+            box-shadow: 0 2px 4px rgba(52, 152, 219, 0.2);
+        }
+        
+        .btn-send:hover:not(:disabled) {
+            background-color: #2980b9;
+            box-shadow: 0 4px 8px rgba(52, 152, 219, 0.3);
+            transform: translateY(-1px);
+        }
+        
+        .btn-send:active:not(:disabled) {
+            transform: translateY(0);
+        }
+        
+        .btn-send:disabled {
+            background-color: #95a5a6;
+            cursor: not-allowed;
+            box-shadow: none;
+            transform: none;
+        }
+        
+        /* 响应式设计 */
+        @media (max-width: 768px) {
+            .sidebar {
+                display: none;
+                width: 100%;
+                position: absolute;
+                z-index: 100;
+            }
+            
+            .sidebar.show {
+                display: flex;
+            }
+            
+            .menu-toggle {
+                display: block;
+                background: none;
+                border: none;
+                font-size: 24px;
+                cursor: pointer;
+                margin-right: 20px;
+            }
+        }
+        
+        @media (min-width: 769px) {
+            .menu-toggle {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="chat-container">
+        <!-- 侧边栏 -->
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <h2>在线用户</h2>
+                <button class="btn-exit" onclick="window.location.href='/'">退出</button>
+            </div>
+            
+            <div class="user-info">
+                <div class="username" id="current-username">{{ username }}</div>
+                <div class="status">在线</div>
+            </div>
+            
+            <div class="search-bar">
+                <input type="text" placeholder="搜索用户...">
+            </div>
+            
+            <div class="user-list" id="user-list">
+                <!-- 在线用户将通过JavaScript动态添加 -->
+            </div>
+        </div>
+        
+        <!-- 聊天区域 -->
+        <div class="chat-main">
+            <div class="chat-header">
+            <button class="menu-toggle" onclick="toggleSidebar()">☰</button>
+            <div class="chat-title">带派智能聊天室</div>
+            <div class="header-actions">
+                <div class="online-status">在线用户: <span id="online-count">0</span></div>
+                <button class="btn-exit" onclick="exitChat()">退出</button>
+            </div>
+        </div>
+            
+            <div class="chat-messages" id="chat-messages">
+                <!-- 聊天记录将通过JavaScript动态添加 -->
+            </div>
+            
+            <div class="chat-input">
+                <div class="input-container">
+                    <div class="mention-suggestions" id="mention-suggestions"></div>
+                    <div class="input-wrapper">
+                        <button class="emoji-btn" onclick="toggleEmojiPanel()">😀</button>
+                        <button class="action-button" onclick="clearChatHistory()">
+                            🗑️<span class="tooltip">清除历史记录</span>
+                        </button>
+                        <textarea id="message-input" placeholder="输入消息..."></textarea>
+                    </div>
+                </div>
+                <button class="btn-send" id="send-button" disabled>发送</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        const username = '{{ username }}';
+        let socket = null;
+        
+        // Socket重连配置
+        let reconnectAttempts = 0;
+        const maxReconnectAttempts = 3;
+        const reconnectDelay = 2000;
+        
+        // 初始化Socket连接
+        function initSocket() {
+            try {
+                // 获取当前页面URL的主机名和端口
+                const host = window.location.hostname;
+                const port = window.location.port || 5000;
+                
+                // 连接Socket服务器，配置重连选项
+                socket = io(`http://${host}:${port}`, {
+                    reconnection: true,
+                    reconnectionAttempts: maxReconnectAttempts,
+                    reconnectionDelay: reconnectDelay,
+                    timeout: 20000
+                });
+                
+                // 连接成功
+                socket.on('connect', function() {
+                    console.log('已连接到服务器');
+                    reconnectAttempts = 0; // 重置重连次数
+                    showNotification('success', '已成功连接到聊天室');
+                    
+                    // 加入聊天室
+                    socket.emit('join', { username: username });
+                    
+                    // 主动请求用户列表
+                    socket.emit('request_users');
+                });
+                
+                // 连接错误
+                socket.on('connect_error', function(error) {
+                    console.error('连接错误:', error);
+                    reconnectAttempts++;
+                    
+                    if (reconnectAttempts <= maxReconnectAttempts) {
+                        showNotification('warning', `连接失败，正在尝试第 ${reconnectAttempts} 次重连...`);
+                    }
+                });
+                
+                // 重连失败
+                socket.on('reconnect_failed', function() {
+                    console.error('重连失败');
+                    showNotification('error', '无法连接到服务器，请检查网络或刷新页面', 10000);
+                });
+                
+                // 接收新消息
+                socket.on('new_message', function(message) {
+                    try {
+                        addMessageToChat(message);
+                    } catch (error) {
+                        console.error('处理消息时出错:', error);
+                        handleError(error, '消息处理失败');
+                    }
+                });
+                
+                // 用户加入
+                socket.on('user_joined', function(data) {
+                    try {
+                        updateUserList(data.users);
+                        // 显示用户加入通知
+                        if (data.username && data.username !== username) {
+                            showNotification('info', `${data.username} 加入了聊天室`);
+                        }
+                    } catch (error) {
+                        handleError(error, '更新用户列表失败');
+                    }
+                });
+                
+                // 用户离开
+                socket.on('user_left', function(data) {
+                    try {
+                        updateUserList(data.users);
+                        // 显示用户离开通知
+                        if (data.username && data.username !== username) {
+                            showNotification('info', `${data.username} 离开了聊天室`);
+                        }
+                    } catch (error) {
+                        handleError(error, '更新用户列表失败');
+                    }
+                });
+                
+                // 监听用户列表更新事件
+                socket.on('update_users', function(data) {
+                    try {
+                        updateUserList(data.users);
+                    } catch (error) {
+                        handleError(error, '更新用户列表失败');
+                    }
+                });
+                
+                // 更新用户列表
+                socket.on('update_users', function(data) {
+                    try {
+                        updateUserList(data.users);
+                    } catch (error) {
+                        handleError(error, '更新用户列表失败');
+                    }
+                });
+                
+                // 连接断开
+                socket.on('disconnect', function(reason) {
+                    console.log('与服务器断开连接:', reason);
+                    
+                    // 如果不是用户主动退出，显示断开连接通知
+                    if (!window.isExiting) {
+                        if (reason === 'io server disconnect') {
+                            // 服务器主动断开，尝试重连
+                            showNotification('warning', '服务器连接已断开，正在尝试重连...');
+                            socket.connect();
+                        } else {
+                            // 其他断开原因
+                            showNotification('error', '与服务器的连接已断开', 5000);
+                        }
+                    }
+                });
+                
+                // 自定义错误事件处理
+                socket.on('error_message', function(data) {
+                    console.error('服务器错误:', data);
+                    showNotification('error', data.message || '服务器错误，请重试');
+                });
+                
+            } catch (error) {
+                console.error('Socket初始化失败:', error);
+                handleError(error, '聊天室连接初始化失败，请刷新页面重试');
+            }
+        }
+        
+        // 添加消息到聊天区域
+        function addMessageToChat(message) {
+            const chatMessages = document.getElementById('chat-messages');
+            const messageDiv = document.createElement('div');
+            
+            if (message.type === 'system') {
+                messageDiv.className = 'message system';
+                messageDiv.innerHTML = `
+                    <div class="message-content">${message.content}</div>
+                `;
+            } else {
+                const isOwnMessage = message.username === username;
+                messageDiv.className = `message ${isOwnMessage ? 'own' : 'other'}`;
+                
+                // 检查消息内容是否包含HTML标签（如iframe）
+                const containsHtml = /<[a-z][\s\S]*>/i.test(message.content);
+                
+                // 处理@提及
+                let content = message.content;
+                if (message.mentioned_users && message.mentioned_users.length > 0 && !containsHtml) {
+                    message.mentioned_users.forEach(user => {
+                        const regex = new RegExp(`@${user}`, 'g');
+                        content = content.replace(regex, `<span class="mention">@${user}</span>`);
+                    });
+                }
+                
+                // 构建消息HTML
+                const messageHeader = `
+                    <div class="message-header">
+                        <span class="message-username">${message.username}</span>
+                        <span class="message-time">${message.time}</span>
+                    </div>
+                `;
+                
+                // 如果消息来自系统用户，直接使用innerHTML渲染（用于iframe等HTML内容）
+                if (message.username === '系统') {
+                    messageDiv.innerHTML = messageHeader + `
+                        <div class="message-content">${content}</div>
+                    `;
+                } else {
+                    // 普通消息使用textContent防止XSS，除非检测到HTML标签
+                    const contentDiv = document.createElement('div');
+                    contentDiv.className = 'message-content';
+                    
+                    if (containsHtml) {
+                        contentDiv.innerHTML = content;
+                    } else {
+                        contentDiv.textContent = content;
+                    }
+                    
+                    messageDiv.innerHTML = messageHeader;
+                    messageDiv.appendChild(contentDiv);
+                }
+            }
+            
+            chatMessages.appendChild(messageDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+            
+            // 保存消息到本地存储（系统消息不保存）
+            if (message.type !== 'system' && message.username !== '系统') {
+                saveMessageToLocalStorage(message);
+            }
+        }
+        
+        // 保存消息到本地存储
+        function saveMessageToLocalStorage(message) {
+            try {
+                // 获取现有消息历史
+                const chatHistoryKey = 'chat_history';
+                let chatHistory = [];
+                
+                if (localStorage && localStorage.getItem(chatHistoryKey)) {
+                    chatHistory = JSON.parse(localStorage.getItem(chatHistoryKey));
+                }
+                
+                // 添加新消息
+                chatHistory.push(message);
+                
+                // 限制历史消息数量（例如只保留最近100条）
+                if (chatHistory.length > 100) {
+                    chatHistory = chatHistory.slice(-100);
+                }
+                
+                // 保存回本地存储
+                if (localStorage) {
+                    localStorage.setItem(chatHistoryKey, JSON.stringify(chatHistory));
+                }
+            } catch (error) {
+                console.error('保存消息到本地存储失败:', error);
+            }
+        }
+        
+        // 更新用户列表
+        function updateUserList(users) {
+            const userList = document.getElementById('user-list');
+            userList.innerHTML = '';
+            
+            // 更新在线用户数量
+            document.getElementById('online-count').textContent = users.length;
+            
+            // 保存当前用户列表用于@功能
+            currentUsers = [...users];
+            
+            users.forEach(user => {
+                const isCurrentUser = user === username;
+                const userItem = document.createElement('div');
+                userItem.className = `user-item ${isCurrentUser ? 'active' : ''}`;
+                
+                // 用户头像显示第一个字符
+                const avatarText = user.charAt(0).toUpperCase();
+                
+                userItem.innerHTML = `
+                    <div class="user-avatar">${avatarText}</div>
+                    <div class="user-details">
+                        <div class="user-name">${user}${isCurrentUser ? ' (我)' : ''}</div>
+                        <div class="user-status">在线</div>
+                    </div>
+                `;
+                
+                userList.appendChild(userItem);
+            });
+        }
+        
+        // 退出聊天室功能
+        function exitChat() {
+            // 断开WebSocket连接
+            window.isExiting = true;
+            if (socket) {
+                socket.disconnect();
+            }
+            
+            // 清除本地存储的用户名（如果有）
+            if (localStorage) {
+                localStorage.removeItem('username');
+            }
+            
+            // 重定向到登录页面
+            window.location.href = '/';
+        }
+        
+        // 通知系统函数
+        function showNotification(type, message, duration = 3000) {
+            // 获取或创建通知容器
+            let notificationContainer = document.getElementById('notification-container');
+            if (!notificationContainer) {
+                notificationContainer = document.createElement('div');
+                notificationContainer.id = 'notification-container';
+                document.body.appendChild(notificationContainer);
+            }
+            
+            // 创建通知元素
+            const notification = document.createElement('div');
+            notification.className = `notification ${type}`;
+            notification.textContent = message;
+            notificationContainer.appendChild(notification);
+            
+            // 显示通知
+            setTimeout(() => {
+                notification.classList.add('show');
+            }, 10);
+            
+            // 自动隐藏通知
+            setTimeout(() => {
+                notification.classList.remove('show');
+                setTimeout(() => {
+                    if (notificationContainer.contains(notification)) {
+                        notificationContainer.removeChild(notification);
+                    }
+                }, 300);
+            }, duration);
+        }
+        
+        // 增强的错误处理函数
+        function handleError(error, userMessage = '操作失败，请重试') {
+            console.error('错误:', error);
+            showNotification('error', userMessage);
+            
+            // 如果是网络错误，可以考虑添加重连逻辑
+            if (error && (error.name === 'TypeError' || error.message.includes('Network'))) {
+                setTimeout(() => {
+                    showNotification('warning', '可能是网络问题，建议检查连接后刷新页面', 5000);
+                }, 3500);
+            }
+        }
+        
+        // 发送消息
+        function sendMessage() {
+            const messageInput = document.getElementById('message-input');
+            const content = messageInput.value.trim();
+            
+            try {
+                if (!content) {
+                    showNotification('warning', '消息内容不能为空');
+                    return;
+                }
+                
+                if (!socket || !socket.connected) {
+                    handleError('WebSocket未连接', '网络连接异常，请刷新页面重试');
+                    return;
+                }
+                
+                // 提取@提及的用户和智能体
+                const mentioned_users = [];
+                const mentionRegex = /@([\u4e00-\u9fa5a-zA-Z0-9_]+)/g;
+                let match;
+                while ((match = mentionRegex.exec(content)) !== null) {
+                    mentioned_users.push(match[1]);
+                }
+                
+                // 设置消息类型
+                let message_type = 'normal';
+                if (content.includes('@川小农')) {
+                    message_type = 'command';
+                } else if (content.includes('@电影')) {
+                    message_type = 'command';
+                }
+                
+                // 发送消息
+                socket.emit('send_message', {
+                    username: username,
+                    content: content,
+                    message_type: message_type,
+                    mentioned_users: mentioned_users
+                });
+                
+                console.log('发送消息:', {
+                    username: username,
+                    content: content,
+                    message_type: message_type,
+                    mentioned_users: mentioned_users
+                });
+                
+                // 清除输入框
+                messageInput.value = '';
+                updateSendButtonState();
+                
+                // 对于命令类型的消息，给予用户成功反馈
+                if (message_type === 'command') {
+                    showNotification('info', '命令已发送，请稍候...');
+                }
+                
+            } catch (error) {
+                handleError(error, '发送消息失败，请重试');
+                // 保留输入内容，让用户可以修改后重试
+            }
+        }
+        
+        // 更新发送按钮状态
+        function updateSendButtonState() {
+            const messageInput = document.getElementById('message-input');
+            const sendButton = document.getElementById('send-button');
+            sendButton.disabled = !messageInput.value.trim();
+        }
+        
+        // 切换侧边栏（移动端）
+        function toggleSidebar() {
+            const sidebar = document.querySelector('.sidebar');
+            sidebar.classList.toggle('show');
+        }
+        
+        // 切换表情面板（简化版）
+        function toggleEmojiPanel() {
+            // 简化版，直接插入常见表情
+            const commonEmojis = ['😊', '😂', '❤️', '👍', '🎉', '🔥', '😍', '🤔', '😎', '😢'];
+            const randomEmoji = commonEmojis[Math.floor(Math.random() * commonEmojis.length)];
+            const messageInput = document.getElementById('message-input');
+            messageInput.value += randomEmoji;
+            messageInput.focus();
+            updateSendButtonState();
+        }
+        
+        // 清除聊天历史记录
+        function clearChatHistory() {
+            if (confirm('确定要清除所有聊天记录吗？此操作无法撤销。')) {
+                try {
+                    // 清除本地存储
+                    if (localStorage) {
+                        localStorage.removeItem('chat_history');
+                    }
+                    
+                    // 清空聊天区域
+                    const chatMessages = document.getElementById('chat-messages');
+                    chatMessages.innerHTML = '';
+                    
+                    // 添加系统消息
+                    addMessageToChat({
+                        type: 'system',
+                        content: '聊天历史已清除',
+                        time: new Date().toLocaleTimeString(),
+                        username: '系统'
+                    });
+                    
+                    showNotification('success', '聊天历史已成功清除');
+                } catch (error) {
+                    console.error('清除聊天历史失败:', error);
+                    handleError(error, '清除聊天历史失败');
+                }
+            }
+        }
+        
+        // @用户提示功能
+        let currentUsers = [];
+        let mentionStartPos = -1;
+        let selectedMentionIndex = -1;
+        // 特殊智能体名称列表
+        const specialAgents = ['川小农'];
+        
+        function handleMentionInput() {
+            const messageInput = document.getElementById('message-input');
+            const mentionSuggestions = document.getElementById('mention-suggestions');
+            const value = messageInput.value;
+            const cursorPos = messageInput.selectionStart;
+            
+            // 查找@符号的位置
+            const lastAtIndex = value.lastIndexOf('@', cursorPos - 1);
+            
+            if (lastAtIndex !== -1) {
+                // 检查@后面是否有空格或其他字符
+                const nextSpaceIndex = value.indexOf(' ', lastAtIndex);
+                const endIndex = (nextSpaceIndex !== -1 && nextSpaceIndex < cursorPos) ? nextSpaceIndex : cursorPos;
+                
+                // 如果@是单词的开始
+                if (lastAtIndex === 0 || value.charAt(lastAtIndex - 1) === ' ') {
+                    mentionStartPos = lastAtIndex;
+                    const mentionText = value.substring(lastAtIndex + 1, endIndex).toLowerCase();
+                    
+                    // 过滤用户列表
+                    let filteredUsers = currentUsers.filter(user => 
+                        user.toLowerCase().includes(mentionText) && user !== username
+                    );
+                    
+                    // 添加特殊智能体到过滤结果
+                    const filteredAgents = specialAgents.filter(agent => 
+                        agent.toLowerCase().includes(mentionText)
+                    );
+                    
+                    // 合并用户和智能体结果，智能体显示在前面
+                    const allSuggestions = [...filteredAgents, ...filteredUsers];
+                    
+                    if (allSuggestions.length > 0) {
+                        // 显示建议列表
+                        mentionSuggestions.innerHTML = '';
+                        allSuggestions.forEach((item, index) => {
+                            const div = document.createElement('div');
+                            div.className = `mention-item ${index === selectedMentionIndex ? 'selected' : ''}`;
+                            // 为智能体添加特殊标记
+                            const isAgent = specialAgents.includes(item);
+                            div.textContent = item + (isAgent ? ' (智能体)' : '');
+                            div.onclick = () => selectMention(item);
+                            mentionSuggestions.appendChild(div);
+                        });
+                        mentionSuggestions.classList.add('show');
+                    } else {
+                        mentionSuggestions.classList.remove('show');
+                    }
+                } else {
+                    mentionSuggestions.classList.remove('show');
+                }
+            } else {
+                mentionSuggestions.classList.remove('show');
+            }
+        }
+        
+        function selectMention(selectedUser) {
+            const messageInput = document.getElementById('message-input');
+            const mentionSuggestions = document.getElementById('mention-suggestions');
+            const value = messageInput.value;
+            
+            if (mentionStartPos !== -1) {
+                // 找到@符号后到当前光标位置之间的文本（被选中的部分）
+                const cursorPos = messageInput.selectionStart;
+                const beforeMention = value.substring(0, mentionStartPos);
+                const afterCursor = value.substring(cursorPos);
+                
+                // 构建新的消息内容，确保@符号后的完整内容被替换
+                messageInput.value = beforeMention + '@' + selectedUser + ' ' + afterCursor;
+                
+                // 重新计算光标位置
+                const newCursorPos = beforeMention.length + selectedUser.length + 2; // @ + username + space
+                messageInput.setSelectionRange(newCursorPos, newCursorPos);
+                messageInput.focus();
+                
+                // 隐藏建议列表
+                mentionSuggestions.classList.remove('show');
+                mentionStartPos = -1;
+                selectedMentionIndex = -1;
+                
+                updateSendButtonState();
+            }
+        }
+        
+        function handleKeyDown(e) {
+            const mentionSuggestions = document.getElementById('mention-suggestions');
+            
+            if (mentionSuggestions.classList.contains('show')) {
+                const items = mentionSuggestions.querySelectorAll('.mention-item');
+                
+                if (items.length > 0) {
+                    if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        selectedMentionIndex = (selectedMentionIndex + 1) % items.length;
+                        updateSelectedMention(items);
+                    } else if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        selectedMentionIndex = (selectedMentionIndex - 1 + items.length) % items.length;
+                        updateSelectedMention(items);
+                    } else if (e.key === 'Enter') {
+                        e.preventDefault();
+                        if (selectedMentionIndex >= 0) {
+                            selectMention(items[selectedMentionIndex].textContent);
+                        }
+                    } else if (e.key === 'Escape') {
+                        mentionSuggestions.classList.remove('show');
+                        selectedMentionIndex = -1;
+                    }
+                }
+            }
+        }
+        
+        function updateSelectedMention(items) {
+            items.forEach((item, index) => {
+                item.classList.toggle('selected', index === selectedMentionIndex);
+            });
+        }
+        
+        // 初始化聊天记录（从服务器或本地存储）
+        function initChatHistory() {
+            const serverHistory = {{ history|tojson|safe }};
+            
+            // 如果服务器提供了历史记录，优先使用服务器数据
+            if (serverHistory && serverHistory.length > 0) {
+                serverHistory.forEach(message => {
+                    addMessageToChat(message);
+                });
+            } else {
+                // 如果服务器没有历史记录，尝试从本地存储加载
+                loadMessagesFromLocalStorage();
+            }
+        }
+        
+        // 从本地存储加载消息历史
+        function loadMessagesFromLocalStorage() {
+            try {
+                const chatHistoryKey = 'chat_history';
+                
+                if (localStorage && localStorage.getItem(chatHistoryKey)) {
+                    const localHistory = JSON.parse(localStorage.getItem(chatHistoryKey));
+                    
+                    if (localHistory && localHistory.length > 0) {
+                        // 添加本地历史记录前显示提示信息
+                        addMessageToChat({
+                            type: 'system',
+                            content: '正在显示本地保存的聊天记录...',
+                            time: new Date().toLocaleTimeString(),
+                            username: '系统'
+                        });
+                        
+                        // 显示本地历史消息
+                        localHistory.forEach(message => {
+                            addMessageToChat(message);
+                        });
+                    }
+                }
+            } catch (error) {
+                console.error('从本地存储加载消息失败:', error);
+                handleError(error, '加载本地聊天记录失败');
+            }
+        }
+        
+        // 页面加载完成后初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            const messageInput = document.getElementById('message-input');
+            const sendButton = document.getElementById('send-button');
+            
+            // 初始化Socket连接
+            initSocket();
+            
+            // 初始化聊天记录
+            initChatHistory();
+            
+            // 监听输入事件
+            messageInput.addEventListener('input', function() {
+                updateSendButtonState();
+                handleMentionInput();
+            });
+            messageInput.addEventListener('keydown', handleKeyDown);
+            messageInput.addEventListener('keypress', function(e) {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    sendMessage();
+                }
+            });
+            messageInput.addEventListener('blur', function() {
+                // 延迟隐藏，以便点击建议项
+                setTimeout(() => {
+                    document.getElementById('mention-suggestions').classList.remove('show');
+                    selectedMentionIndex = -1;
+                }, 200);
+            });
+            
+            // 监听发送按钮
+            sendButton.addEventListener('click', sendMessage);
+            
+            // 监听窗口关闭事件，清理连接
+            window.addEventListener('beforeunload', function() {
+                if (socket) {
+                    socket.disconnect();
+                }
+            });
+        });
+    </script>
+</body>
+</html>
